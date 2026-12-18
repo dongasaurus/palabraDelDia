@@ -323,3 +323,20 @@ async def test_card_is_registered(hass: HomeAssistant) -> None:
     assert paths[0].url_path == "/palabra_del_dia_static"
     assert Path(paths[0].path, "palabra-del-dia-card.js").is_file()
     assert any("palabra-del-dia-card.js?v=" in u for u in hass.data[DATA_EXTRA_MODULE_URL].urls)
+
+
+def test_bundled_fonts_exist_with_licences() -> None:
+    """Every font file the card references is shipped, with its OFL licence."""
+    import re  # noqa: PLC0415
+
+    frontend = ROOT / "custom_components" / "palabra_del_dia" / "frontend"
+    card = (frontend / "palabra-del-dia-card.js").read_text(encoding="utf-8")
+    files = set(re.findall(r'"([\w-]+\.woff2)"', card))
+    assert len(files) >= 7
+    for name in files:
+        path = frontend / "fonts" / name
+        assert path.read_bytes()[:4] == b"wOF2", name
+        key = name.rsplit("-", 1)[0].split("-")[0]
+        assert (frontend / "fonts" / "licenses" / f"{key}-OFL.txt").is_file(), key
+    shipped = {p.name for p in (frontend / "fonts").glob("*.woff2")}
+    assert shipped == files, "unused or missing font files"

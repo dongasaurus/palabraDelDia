@@ -10,6 +10,7 @@ A Spanish word of the day for Home Assistant. Big Spanish word, smaller English 
 - **Long press** the tile for the next word. **Tap** for details
 - New word automatically every night at midnight, no repeats until every word has been shown
 - Optional extras, switched on or off per tile: example sentence, el / la, emoji
+- Pick a font per tile
 
 ## Install
 
@@ -42,11 +43,33 @@ YAML version:
 ```yaml
 type: custom:palabra-del-dia-card
 entity: sensor.palabra_del_dia_kids
+font: andika          # see Fonts below
 show_title: true      # "Palabra del día" header and list badge
 show_article: true    # el / la before nouns
 show_example: true    # example sentence + translation
 show_emoji: true      # emoji (Kids words and any custom words with one)
 ```
+
+## Fonts
+
+Choose a font for each tile in the card settings. Bundled fonts work offline and nothing is loaded from the internet.
+
+| `font:` | Style |
+| --- | --- |
+| `default` | Your Home Assistant theme font |
+| `lexend` | Lexend, designed to be easy to read |
+| `atkinson` | Atkinson Hyperlegible, extra clear letters |
+| `andika` | Andika, made for people learning to read (great for Kids) |
+| `nunito` | Nunito, soft and rounded |
+| `fredoka` | Fredoka, playful |
+| `lora` | Lora, elegant serif |
+| `patrick_hand` | Patrick Hand, handwritten |
+| `serif` | Your device's serif font |
+| `mono` | Your device's monospace font |
+
+Or type the name of any font installed on your devices, e.g. `font: Comic Sans MS`. If a device does not have it, the theme font is used.
+
+## Using the tile
 
 | Action | What it does |
 | --- | --- |
@@ -104,6 +127,10 @@ automation:
 ## Sensor attributes
 
 `spanish`, `article`, `english`, `example`, `example_english`, `emoji`, `source` (built-in / custom), `word_list`, `mode`, `word_number`, `word_count`, `date`.
+
+## Credits
+
+Bundled fonts are from Google Fonts under the SIL Open Font License. Licences are in `custom_components/palabra_del_dia/frontend/fonts/licenses/`.
 
 ## Development
 

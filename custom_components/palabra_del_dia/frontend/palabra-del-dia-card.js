@@ -4,16 +4,104 @@
  * Tap: details. Long press: next word.
  */
 
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.1.0";
 const DOMAIN = "palabra_del_dia";
 const HOLD_MS = 500;
 const MOVE_TOLERANCE = 10;
+const FONT_BASE = "/palabra_del_dia_static/fonts/";
 
 const DEFAULTS = {
+  font: "default",
   show_title: true,
   show_article: true,
   show_example: true,
   show_emoji: true,
+};
+
+/*
+ * Fonts for the "font" option. Bundled fonts are served by the integration
+ * (works offline, nothing loaded from the internet) and only downloaded by
+ * the browser when a card uses them. Any other value is used as the name of
+ * a font installed on the device.
+ */
+const FONTS = {
+  default: { label: "Theme default", stack: "" },
+  lexend: {
+    label: "Lexend (easy to read)",
+    family: "Lexend",
+    files: [["lexend-400-700.woff2", "400 700"]],
+  },
+  atkinson: {
+    label: "Atkinson Hyperlegible (extra clear)",
+    family: "Atkinson Hyperlegible",
+    files: [["atkinson-400.woff2", "400"], ["atkinson-700.woff2", "700"]],
+  },
+  andika: {
+    label: "Andika (made for new readers)",
+    family: "Andika",
+    files: [["andika-400.woff2", "400"], ["andika-700.woff2", "700"]],
+  },
+  nunito: {
+    label: "Nunito (soft and rounded)",
+    family: "Nunito",
+    files: [["nunito-400-800.woff2", "400 800"]],
+  },
+  fredoka: {
+    label: "Fredoka (playful)",
+    family: "Fredoka",
+    files: [["fredoka-400-700.woff2", "400 700"]],
+  },
+  lora: {
+    label: "Lora (elegant serif)",
+    family: "Lora",
+    files: [["lora-400-700.woff2", "400 700"]],
+    fallback: "serif",
+  },
+  patrick_hand: {
+    label: "Patrick Hand (handwritten)",
+    family: "Patrick Hand",
+    files: [["patrick_hand-400.woff2", "400"]],
+    fallback: "cursive",
+  },
+  serif: { label: "System serif", stack: 'Georgia, "Times New Roman", "Noto Serif", serif' },
+  mono: {
+    label: "System monospace",
+    stack: 'ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace',
+  },
+};
+
+const fontFamilyName = (font) => `Palabra ${font.family}`;
+
+const injectFontFaces = () => {
+  if (document.getElementById("palabra-del-dia-fonts")) return;
+  const rules = [];
+  for (const font of Object.values(FONTS)) {
+    for (const [file, weight] of font.files || []) {
+      rules.push(`@font-face {
+        font-family: "${fontFamilyName(font)}";
+        font-style: normal;
+        font-weight: ${weight};
+        font-display: swap;
+        src: url("${FONT_BASE}${file}") format("woff2");
+      }`);
+    }
+  }
+  const style = document.createElement("style");
+  style.id = "palabra-del-dia-fonts";
+  style.textContent = rules.join("\n");
+  document.head.appendChild(style);
+};
+
+/** CSS font-family for a config value: a FONTS key or a font name. */
+const resolveFont = (value) => {
+  const key = String(value ?? "").trim();
+  const font = FONTS[key];
+  if (font) {
+    if (font.files) return `"${fontFamilyName(font)}", ${font.fallback || "sans-serif"}`;
+    return font.stack;
+  }
+  const name = key.replace(/["'`;{}()<>\\]/g, "").trim();
+  return name ? `"${name}", var(--ha-font-family-body, sans-serif)` : "";
 };
 
 const MODE_BADGES = {
@@ -196,7 +284,9 @@ class PalabraDelDiaCard extends HTMLElement {
         </div>
         <div class="progress"></div>
       </ha-card>`;
+    injectFontFaces();
     this._card = this.shadowRoot.querySelector("ha-card");
+    this._wrap = this.shadowRoot.querySelector(".wrap");
     this._header = this.shadowRoot.querySelector(".header");
     this._body = this.shadowRoot.querySelector(".body");
 
@@ -224,6 +314,7 @@ class PalabraDelDiaCard extends HTMLElement {
     const st = cfg.entity && this._hass ? this._hass.states[cfg.entity] : undefined;
     const a = st?.attributes || {};
 
+    this._wrap.style.fontFamily = resolveFont(cfg.font);
     this._header.style.display = cfg.show_title ? "" : "none";
     this._header.innerHTML = `<span>Palabra del día</span>${
       MODE_BADGES[a.mode] ? `<span class="badge">${esc(MODE_BADGES[a.mode])}</span>` : ""
@@ -337,6 +428,16 @@ const EDITOR_SCHEMA = [
     selector: { entity: { filter: { integration: DOMAIN, domain: "sensor" } } },
   },
   {
+    name: "font",
+    selector: {
+      select: {
+        mode: "dropdown",
+        custom_value: true,
+        options: Object.entries(FONTS).map(([value, f]) => ({ value, label: f.label })),
+      },
+    },
+  },
+  {
     type: "grid",
     name: "",
     schema: [
@@ -350,6 +451,7 @@ const EDITOR_SCHEMA = [
 
 const EDITOR_LABELS = {
   entity: "Word feed (Adults, Kids or Custom)",
+  font: "Font",
   show_title: "Show title",
   show_article: "Show el / la",
   show_example: "Show example sentence",
@@ -387,7 +489,10 @@ class PalabraDelDiaCardEditor extends HTMLElement {
       this._form = document.createElement("ha-form");
       this._form.computeLabel = (s) => EDITOR_LABELS[s.name] ?? s.name;
       this._form.computeHelper = (s) =>
-        s.name === "entity" ? "Long press the tile for the next word. Words change at midnight." : undefined;
+        ({
+          entity: "Long press the tile for the next word. Words change at midnight.",
+          font: "Pick a font, or type the name of any font installed on your devices.",
+        })[s.name];
       this._form.addEventListener("value-changed", (ev) => {
         ev.stopPropagation();
         this._config = { ...ev.detail.value };
