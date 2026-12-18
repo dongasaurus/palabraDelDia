@@ -2,8 +2,8 @@
 
 A Spanish word of the day for Home Assistant. Big Spanish word, smaller English translation underneath, on a normal dashboard tile you can add, move and resize.
 
-- **Adults**: 100 everyday words and phrases (Latin American Spanish)
-- **Kids**: 100 words for children, with emoji
+- **Adults**: 1000 everyday words and phrases (Latin American Spanish)
+- **Kids**: 1000 words for children, with emoji
 - **Custom words only**: just the words you add yourself
 - Add your own words to the Adults list, the Kids list, or both
 - Run as many tiles as you like, e.g. one Adults and one Kids side by side

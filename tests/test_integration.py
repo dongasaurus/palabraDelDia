@@ -45,11 +45,11 @@ async def _next(hass: HomeAssistant, entity_id: str, service: str = "next_word")
 
 
 def test_word_lists() -> None:
-    """100 adult and 100 kids words, complete and clean."""
+    """1000 adult and 1000 kids words, complete and clean."""
     for name in ("adult", "kids"):
         words = json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
-        assert len(words) == 100, name
-        assert len({w["spanish"] for w in words}) == 100, name
+        assert len(words) == 1000, name
+        assert len({w["spanish"] for w in words}) == 1000, name
         for w in words:
             for field in ("spanish", "english", "example", "example_english"):
                 assert w.get(field), (name, w)
@@ -80,7 +80,7 @@ async def test_config_flow_kids(hass: HomeAssistant) -> None:
     assert state is not None
     assert state.attributes["mode"] == "kids"
     assert state.attributes["emoji"]
-    assert state.attributes["word_count"] == 100
+    assert state.attributes["word_count"] == 1000
 
 
 async def test_adult_and_kids_side_by_side(hass: HomeAssistant) -> None:
@@ -119,13 +119,13 @@ async def test_next_and_previous(hass: HomeAssistant) -> None:
 
 
 async def test_full_cycle_has_no_repeats(hass: HomeAssistant) -> None:
-    """All 100 words appear once before any repeats, and cycles join cleanly."""
+    """All 1000 words appear once before any repeats, and cycles join cleanly."""
     _, eid = await _add(hass, "Adults")
     seen = [hass.states.get(eid).attributes["spanish"]]
-    for _ in range(99):
+    for _ in range(999):
         await _next(hass, eid)
         seen.append(hass.states.get(eid).attributes["spanish"])
-    assert len(set(seen)) == 100
+    assert len(set(seen)) == 1000
 
     await _next(hass, eid)
     state = hass.states.get(eid)
@@ -202,9 +202,9 @@ async def test_custom_words_shared_lists(hass: HomeAssistant) -> None:
     assert state.state == "la playa"
     assert state.attributes["english"] == "beach"
     assert state.attributes["source"] == "custom"
-    assert hass.states.get(adult).attributes["word_count"] == 101
-    assert hass.states.get(kids).attributes["word_count"] == 100
-    assert hass.states.get(no_mix).attributes["word_count"] == 100
+    assert hass.states.get(adult).attributes["word_count"] == 1001
+    assert hass.states.get(kids).attributes["word_count"] == 1000
+    assert hass.states.get(no_mix).attributes["word_count"] == 1000
 
     # Re-adding the same word replaces it (edit).
     await hass.services.async_call(
@@ -212,14 +212,14 @@ async def test_custom_words_shared_lists(hass: HomeAssistant) -> None:
     )
     await hass.async_block_till_done()
     assert hass.states.get(custom).attributes["english"] == "the beach"
-    assert hass.states.get(adult).attributes["word_count"] == 101
+    assert hass.states.get(adult).attributes["word_count"] == 1001
 
     await hass.services.async_call(
         DOMAIN, "remove_word", {"word_list": "adult", "spanish": "playa"}, blocking=True
     )
     await hass.async_block_till_done()
     assert hass.states.get(custom).state == "unknown"
-    assert hass.states.get(adult).attributes["word_count"] == 100
+    assert hass.states.get(adult).attributes["word_count"] == 1000
 
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(
@@ -291,7 +291,7 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     state = hass.states.get(eid)
     assert state.attributes["mode"] == "kids"
-    assert state.attributes["word_count"] == 100
+    assert state.attributes["word_count"] == 1000
 
 
 async def test_remove_entry_keeps_custom_words(hass: HomeAssistant) -> None:
