@@ -86,8 +86,8 @@
   "selector": {
     "mode": {
       "options": {
-        "adult": "Adults (100 everyday words)",
-        "kids": "Kids (100 words for children)",
+        "adult": "Adults (1000 everyday words)",
+        "kids": "Kids (1000 words for children)",
         "custom": "Custom words only"
       }
     },
