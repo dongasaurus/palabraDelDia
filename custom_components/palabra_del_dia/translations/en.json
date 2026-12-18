@@ -1,0 +1,148 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a Spanish word of the day",
+        "description": "Each entry is one word feed for one dashboard tile. Add the integration again for another tile, e.g. one for Adults and one for Kids.",
+        "data": {
+          "name": "Name (optional)",
+          "mode": "Word list",
+          "include_custom": "Mix in my custom words",
+          "custom_source": "Custom list to show"
+        },
+        "data_description": {
+          "name": "Leave blank for an automatic name.",
+          "include_custom": "Adults and Kids modes: also rotate through your custom words for that list.",
+          "custom_source": "Custom words only mode: which custom list to show."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Palabra del Día",
+        "description": "Custom words are shared by all your Palabra del Día tiles.",
+        "menu_options": {
+          "add_word": "Add a custom word",
+          "bulk_add": "Add several custom words",
+          "remove_words": "Remove custom words",
+          "settings": "Tile settings (word list)"
+        }
+      },
+      "settings": {
+        "title": "Tile settings",
+        "data": {
+          "mode": "Word list",
+          "include_custom": "Mix in my custom words",
+          "custom_source": "Custom list to show"
+        },
+        "data_description": {
+          "include_custom": "Adults and Kids modes: also rotate through your custom words for that list.",
+          "custom_source": "Custom words only mode: which custom list to show."
+        }
+      },
+      "add_word": {
+        "title": "Add a custom word",
+        "description": "Adding a Spanish word that is already in the list replaces it, which is handy for fixing a translation.",
+        "data": {
+          "word_list": "Add to list",
+          "article": "Article",
+          "spanish": "Spanish word",
+          "english": "English translation",
+          "example": "Example sentence in Spanish (optional)",
+          "example_english": "Example sentence in English (optional)",
+          "emoji": "Emoji (optional)"
+        },
+        "data_description": {
+          "article": "Shown before the word when the card's 'Show el / la' option is on."
+        }
+      },
+      "bulk_add": {
+        "title": "Add several custom words",
+        "description": "One word per line, Spanish = English. Example:\n\nla playa = beach\nel desayuno = breakfast\nviajar = to travel",
+        "data": {
+          "word_list": "Add to list",
+          "words": "Words"
+        }
+      },
+      "remove_words": {
+        "title": "Remove custom words",
+        "description": "Tick the words to delete.",
+        "data": {
+          "words": "Custom words"
+        }
+      }
+    },
+    "error": {
+      "missing_fields": "Please enter both the Spanish word and the English translation.",
+      "bad_lines": "These lines need a Spanish word, an = sign and an English translation: {bad}",
+      "no_words": "Please enter at least one word."
+    },
+    "abort": {
+      "no_custom_words": "There are no custom words yet. Use 'Add a custom word' first."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "adult": "Adults (100 everyday words)",
+        "kids": "Kids (100 words for children)",
+        "custom": "Custom words only"
+      }
+    },
+    "custom_source": {
+      "options": {
+        "adult": "Adults custom list",
+        "kids": "Kids custom list",
+        "both": "Both custom lists"
+      }
+    },
+    "word_list": {
+      "options": {
+        "adult": "Adults",
+        "kids": "Kids"
+      }
+    },
+    "article": {
+      "options": {
+        "none": "None",
+        "el": "el",
+        "la": "la",
+        "los": "los",
+        "las": "las"
+      }
+    }
+  },
+  "services": {
+    "next_word": {
+      "name": "Next word",
+      "description": "Skip to the next Spanish word of the day."
+    },
+    "previous_word": {
+      "name": "Previous word",
+      "description": "Go back to the previous Spanish word."
+    },
+    "add_word": {
+      "name": "Add custom word",
+      "description": "Add a word to a shared custom list. An existing word with the same Spanish is replaced.",
+      "fields": {
+        "word_list": {"name": "List", "description": "Which custom list to add the word to."},
+        "spanish": {"name": "Spanish", "description": "The Spanish word or phrase."},
+        "english": {"name": "English", "description": "The English translation."},
+        "article": {"name": "Article", "description": "Optional el / la / los / las."},
+        "example": {"name": "Example sentence", "description": "Optional example sentence in Spanish."},
+        "example_english": {"name": "Example translation", "description": "Optional English translation of the example."},
+        "emoji": {"name": "Emoji", "description": "Optional emoji shown next to the word."}
+      }
+    },
+    "remove_word": {
+      "name": "Remove custom word",
+      "description": "Remove a word from a shared custom list.",
+      "fields": {
+        "word_list": {"name": "List", "description": "Which custom list to remove the word from."},
+        "spanish": {"name": "Spanish", "description": "The Spanish word to remove."}
+      }
+    }
+  }
+}
