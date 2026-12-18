@@ -4,15 +4,20 @@
  * Tap: details. Long press: next word.
  */
 
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.2.0";
 const DOMAIN = "palabra_del_dia";
 const HOLD_MS = 500;
 const MOVE_TOLERANCE = 10;
 const FONT_BASE = "/palabra_del_dia_static/fonts/";
+const SIZE_MIN = 70;
+const SIZE_MAX = 200;
 
 const DEFAULTS = {
   font: "default",
+  font_size: 100,
+  bold: true,
   show_title: true,
+  show_badge: true,
   show_article: true,
   show_example: true,
   show_emoji: true,
@@ -104,6 +109,20 @@ const resolveFont = (value) => {
   return name ? `"${name}", var(--ha-font-family-body, sans-serif)` : "";
 };
 
+/** Text size as a multiplier: font_size is a percentage, 100 = normal. */
+const textScale = (value) => {
+  const pct = Number(value);
+  if (!Number.isFinite(pct) || pct <= 0) return 1;
+  return Math.min(SIZE_MAX, Math.max(SIZE_MIN, pct)) / 100;
+};
+
+/** Fill in defaults. Before 1.2.0, show_title: false also hid the badge. */
+const normalizeConfig = (config) => {
+  const cfg = { ...DEFAULTS, ...config };
+  if (config.show_title === false && !("show_badge" in config)) cfg.show_badge = false;
+  return cfg;
+};
+
 const MODE_BADGES = {
   adult: "Adultos",
   kids: "Niños",
@@ -165,6 +184,7 @@ const STYLES = `
     color: var(--secondary-text-color);
   }
   .badge {
+    margin-left: auto;
     padding: 2px 8px;
     border-radius: 999px;
     font-size: 11px;
@@ -184,29 +204,30 @@ const STYLES = `
     text-align: center;
   }
   .word {
-    font-size: clamp(1.75rem, 12cqw, 3.4rem);
+    font-size: calc(clamp(1.75rem, 12cqw, 3.4rem) * var(--pdd-scale, 1));
     font-weight: 700;
     line-height: 1.1;
     color: var(--primary-text-color);
     overflow-wrap: anywhere;
   }
-  .word.long { font-size: clamp(1.4rem, 8cqw, 2.4rem); }
+  .word.long { font-size: calc(clamp(1.4rem, 8cqw, 2.4rem) * var(--pdd-scale, 1)); }
+  .word.regular, .word.regular .article { font-weight: 400; }
   .article { font-weight: 500; color: var(--primary-color); }
   .emoji { margin-right: 0.15em; }
   .english {
     margin-top: 6px;
-    font-size: clamp(0.95rem, 4.5cqw, 1.25rem);
+    font-size: calc(clamp(0.95rem, 4.5cqw, 1.25rem) * var(--pdd-scale, 1));
     color: var(--secondary-text-color);
   }
   .example {
     margin-top: 10px;
-    font-size: 0.9rem;
+    font-size: calc(0.9rem * var(--pdd-scale, 1));
     font-style: italic;
     color: var(--primary-text-color);
     opacity: 0.85;
   }
-  .example-en { margin-top: 2px; font-size: 0.8rem; color: var(--secondary-text-color); }
-  .empty { font-size: 0.95rem; color: var(--secondary-text-color); line-height: 1.4; }
+  .example-en { margin-top: 2px; font-size: calc(0.8rem * var(--pdd-scale, 1)); color: var(--secondary-text-color); }
+  .empty { font-size: calc(0.95rem * var(--pdd-scale, 1)); color: var(--secondary-text-color); line-height: 1.4; }
   .empty strong { display: block; color: var(--primary-text-color); margin-bottom: 4px; }
   .fade { animation: fade 0.35s ease; }
   @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -247,7 +268,7 @@ class PalabraDelDiaCard extends HTMLElement {
 
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
-    this._config = { ...DEFAULTS, ...config };
+    this._config = normalizeConfig(config);
     this._lastKey = null;
     this._build();
     this._update();
@@ -260,14 +281,20 @@ class PalabraDelDiaCard extends HTMLElement {
     if (!old || !id || old.states[id] !== hass.states[id]) this._update();
   }
 
+  _rows() {
+    const base = this._config?.show_example ? 4 : 3;
+    const grow = Math.max(0, textScale(this._config?.font_size) - 1);
+    return Math.round(base * (1 + grow * 0.6));
+  }
+
   getCardSize() {
-    return this._config?.show_example ? 4 : 3;
+    return this._rows();
   }
 
   getGridOptions() {
     return {
       columns: 6,
-      rows: this._config?.show_example ? 4 : 3,
+      rows: this._rows(),
       min_columns: 3,
       min_rows: 2,
     };
@@ -315,10 +342,12 @@ class PalabraDelDiaCard extends HTMLElement {
     const a = st?.attributes || {};
 
     this._wrap.style.fontFamily = resolveFont(cfg.font);
-    this._header.style.display = cfg.show_title ? "" : "none";
-    this._header.innerHTML = `<span>Palabra del día</span>${
-      MODE_BADGES[a.mode] ? `<span class="badge">${esc(MODE_BADGES[a.mode])}</span>` : ""
-    }`;
+    this._wrap.style.setProperty("--pdd-scale", String(textScale(cfg.font_size)));
+    const title = cfg.show_title ? `<span class="title">Palabra del día</span>` : "";
+    const badge =
+      cfg.show_badge && MODE_BADGES[a.mode] ? `<span class="badge">${esc(MODE_BADGES[a.mode])}</span>` : "";
+    this._header.style.display = title || badge ? "" : "none";
+    this._header.innerHTML = title + badge;
 
     if (!cfg.entity) {
       this._body.innerHTML = `<div class="empty"><strong>Palabra del Día</strong>Choose a Palabra del Día entity in the card settings.</div>`;
@@ -347,7 +376,8 @@ class PalabraDelDiaCard extends HTMLElement {
     const emoji = cfg.show_emoji && a.emoji ? `<span class="emoji">${esc(a.emoji)}</span>` : "";
     const visible = `${cfg.show_article && a.article ? a.article + " " : ""}${a.spanish}`;
     const long = visible.length > 14 ? " long" : "";
-    let html = `<div class="word${long}" lang="es">${emoji}${article}${esc(a.spanish)}</div>`;
+    const weight = cfg.bold === false ? " regular" : "";
+    let html = `<div class="word${long}${weight}" lang="es">${emoji}${article}${esc(a.spanish)}</div>`;
     html += `<div class="english" lang="en">${esc(a.english)}</div>`;
     if (cfg.show_example && a.example) {
       html += `<div class="example" lang="es">${esc(a.example)}</div>`;
@@ -438,10 +468,18 @@ const EDITOR_SCHEMA = [
     },
   },
   {
+    name: "font_size",
+    selector: {
+      number: { min: SIZE_MIN, max: SIZE_MAX, step: 5, mode: "slider", unit_of_measurement: "%" },
+    },
+  },
+  {
     type: "grid",
     name: "",
     schema: [
+      { name: "bold", selector: { boolean: {} } },
       { name: "show_title", selector: { boolean: {} } },
+      { name: "show_badge", selector: { boolean: {} } },
       { name: "show_article", selector: { boolean: {} } },
       { name: "show_example", selector: { boolean: {} } },
       { name: "show_emoji", selector: { boolean: {} } },
@@ -452,7 +490,10 @@ const EDITOR_SCHEMA = [
 const EDITOR_LABELS = {
   entity: "Word feed (Adults, Kids or Custom)",
   font: "Font",
-  show_title: "Show title",
+  font_size: "Text size",
+  bold: "Bold word",
+  show_title: "Show 'Palabra del día' title",
+  show_badge: "Show list badge (Adultos, Niños)",
   show_article: "Show el / la",
   show_example: "Show example sentence",
   show_emoji: "Show emoji",
@@ -460,7 +501,7 @@ const EDITOR_LABELS = {
 
 class PalabraDelDiaCardEditor extends HTMLElement {
   setConfig(config) {
-    this._config = { ...DEFAULTS, ...config };
+    this._config = normalizeConfig(config);
     this._render();
   }
 
@@ -492,6 +533,7 @@ class PalabraDelDiaCardEditor extends HTMLElement {
         ({
           entity: "Long press the tile for the next word. Words change at midnight.",
           font: "Pick a font, or type the name of any font installed on your devices.",
+          font_size: "100% is the normal size. Resize the tile if big text gets cut off.",
         })[s.name];
       this._form.addEventListener("value-changed", (ev) => {
         ev.stopPropagation();

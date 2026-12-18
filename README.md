@@ -9,8 +9,8 @@ A Spanish word of the day for Home Assistant. Big Spanish word, smaller English 
 - Run as many tiles as you like, e.g. one Adults and one Kids side by side
 - **Long press** the tile for the next word. **Tap** for details
 - New word automatically every night at midnight, no repeats until every word has been shown
-- Optional extras, switched on or off per tile: example sentence, el / la, emoji
-- Pick a font per tile
+- Optional extras, switched on or off per tile: example sentence, el / la, emoji, title, list badge
+- Pick a font, text size and bold on or off per tile
 
 ## Install
 
@@ -44,7 +44,10 @@ YAML version:
 type: custom:palabra-del-dia-card
 entity: sensor.palabra_del_dia_kids
 font: andika          # see Fonts below
-show_title: true      # "Palabra del día" header and list badge
+font_size: 100        # text size in %, 70 to 200
+bold: true            # bold Spanish word
+show_title: true      # "Palabra del día" title, top left
+show_badge: true      # Adultos / Niños / Mis palabras badge, top right
 show_article: true    # el / la before nouns
 show_example: true    # example sentence + translation
 show_emoji: true      # emoji (Kids words and any custom words with one)
@@ -68,6 +71,11 @@ Choose a font for each tile in the card settings. Bundled fonts work offline and
 | `mono` | Your device's monospace font |
 
 Or type the name of any font installed on your devices, e.g. `font: Comic Sans MS`. If a device does not have it, the theme font is used.
+
+## Text size and bold
+
+- **Text size**: a slider from 70% to 200% (100% is normal). It scales all the words on the card evenly. If big text gets cut off, make the tile taller.
+- **Bold word**: turn the bold Spanish word on or off.
 
 ## Using the tile
 
