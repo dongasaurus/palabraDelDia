@@ -340,3 +340,17 @@ def test_bundled_fonts_exist_with_licences() -> None:
         assert (frontend / "fonts" / "licenses" / f"{key}-OFL.txt").is_file(), key
     shipped = {p.name for p in (frontend / "fonts").glob("*.woff2")}
     assert shipped == files, "unused or missing font files"
+
+
+def test_version_numbers_match() -> None:
+    """manifest.json, const.py and the card all carry the same version."""
+    import re  # noqa: PLC0415
+
+    from custom_components.palabra_del_dia.const import VERSION  # noqa: PLC0415
+
+    base = ROOT / "custom_components" / "palabra_del_dia"
+    manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+    card = (base / "frontend" / "palabra-del-dia-card.js").read_text(encoding="utf-8")
+    card_version = re.search(r'CARD_VERSION = "([^"]+)"', card).group(1)
+    assert manifest["version"] == VERSION == card_version
+    assert re.fullmatch(r"\d+\.\d+\.\d+", VERSION)

@@ -138,3 +138,10 @@ Bundled fonts are from Google Fonts under the SIL Open Font License. Licences ar
 pip install -r requirements_test.txt
 pytest
 ```
+
+### Releasing
+
+1. Bump the version in `manifest.json`, `const.py` and `frontend/palabra-del-dia-card.js` (a test checks they match)
+2. Merge to `main`
+
+A GitHub Action runs the tests and publishes release `vX.Y.Z`, which HACS then offers as an update.
