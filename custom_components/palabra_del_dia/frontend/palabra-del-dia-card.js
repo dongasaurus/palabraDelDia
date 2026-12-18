@@ -1,0 +1,533 @@
+/*
+ * Palabra del Día card for Home Assistant.
+ * Shows the Spanish word of the day from a palabra_del_dia sensor.
+ * Tap: details. Long press: next word.
+ */
+
+const CARD_VERSION = "1.1.0";
+const DOMAIN = "palabra_del_dia";
+const HOLD_MS = 500;
+const MOVE_TOLERANCE = 10;
+const FONT_BASE = "/palabra_del_dia_static/fonts/";
+
+const DEFAULTS = {
+  font: "default",
+  show_title: true,
+  show_article: true,
+  show_example: true,
+  show_emoji: true,
+};
+
+/*
+ * Fonts for the "font" option. Bundled fonts are served by the integration
+ * (works offline, nothing loaded from the internet) and only downloaded by
+ * the browser when a card uses them. Any other value is used as the name of
+ * a font installed on the device.
+ */
+const FONTS = {
+  default: { label: "Theme default", stack: "" },
+  lexend: {
+    label: "Lexend (easy to read)",
+    family: "Lexend",
+    files: [["lexend-400-700.woff2", "400 700"]],
+  },
+  atkinson: {
+    label: "Atkinson Hyperlegible (extra clear)",
+    family: "Atkinson Hyperlegible",
+    files: [["atkinson-400.woff2", "400"], ["atkinson-700.woff2", "700"]],
+  },
+  andika: {
+    label: "Andika (made for new readers)",
+    family: "Andika",
+    files: [["andika-400.woff2", "400"], ["andika-700.woff2", "700"]],
+  },
+  nunito: {
+    label: "Nunito (soft and rounded)",
+    family: "Nunito",
+    files: [["nunito-400-800.woff2", "400 800"]],
+  },
+  fredoka: {
+    label: "Fredoka (playful)",
+    family: "Fredoka",
+    files: [["fredoka-400-700.woff2", "400 700"]],
+  },
+  lora: {
+    label: "Lora (elegant serif)",
+    family: "Lora",
+    files: [["lora-400-700.woff2", "400 700"]],
+    fallback: "serif",
+  },
+  patrick_hand: {
+    label: "Patrick Hand (handwritten)",
+    family: "Patrick Hand",
+    files: [["patrick_hand-400.woff2", "400"]],
+    fallback: "cursive",
+  },
+  serif: { label: "System serif", stack: 'Georgia, "Times New Roman", "Noto Serif", serif' },
+  mono: {
+    label: "System monospace",
+    stack: 'ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace',
+  },
+};
+
+const fontFamilyName = (font) => `Palabra ${font.family}`;
+
+const injectFontFaces = () => {
+  if (document.getElementById("palabra-del-dia-fonts")) return;
+  const rules = [];
+  for (const font of Object.values(FONTS)) {
+    for (const [file, weight] of font.files || []) {
+      rules.push(`@font-face {
+        font-family: "${fontFamilyName(font)}";
+        font-style: normal;
+        font-weight: ${weight};
+        font-display: swap;
+        src: url("${FONT_BASE}${file}") format("woff2");
+      }`);
+    }
+  }
+  const style = document.createElement("style");
+  style.id = "palabra-del-dia-fonts";
+  style.textContent = rules.join("\n");
+  document.head.appendChild(style);
+};
+
+/** CSS font-family for a config value: a FONTS key or a font name. */
+const resolveFont = (value) => {
+  const key = String(value ?? "").trim();
+  const font = FONTS[key];
+  if (font) {
+    if (font.files) return `"${fontFamilyName(font)}", ${font.fallback || "sans-serif"}`;
+    return font.stack;
+  }
+  const name = key.replace(/["'`;{}()<>\\]/g, "").trim();
+  return name ? `"${name}", var(--ha-font-family-body, sans-serif)` : "";
+};
+
+const MODE_BADGES = {
+  adult: "Adultos",
+  kids: "Niños",
+  custom: "Mis palabras",
+};
+
+const esc = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+  );
+
+const findPalabraEntity = (hass) => {
+  if (!hass) return undefined;
+  const registry = hass.entities || {};
+  const fromRegistry = Object.keys(registry).find((id) => registry[id].platform === DOMAIN);
+  if (fromRegistry) return fromRegistry;
+  return Object.keys(hass.states).find((id) => {
+    const a = hass.states[id].attributes;
+    return id.startsWith("sensor.") && "word_count" in a && "english" in a && "mode" in a;
+  });
+};
+
+const STYLES = `
+  :host { display: block; height: 100%; }
+  ha-card {
+    height: 100%;
+    overflow: hidden;
+    position: relative;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    outline: none;
+    transition: transform 0.2s ease;
+  }
+  ha-card:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
+  ha-card.holding { transform: scale(0.985); }
+  .wrap {
+    height: 100%;
+    min-height: 120px;
+    box-sizing: border-box;
+    padding: 12px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    container-type: inline-size;
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--secondary-text-color);
+  }
+  .badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+    color: var(--primary-color);
+    background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12);
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+  }
+  .word {
+    font-size: clamp(1.75rem, 12cqw, 3.4rem);
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--primary-text-color);
+    overflow-wrap: anywhere;
+  }
+  .word.long { font-size: clamp(1.4rem, 8cqw, 2.4rem); }
+  .article { font-weight: 500; color: var(--primary-color); }
+  .emoji { margin-right: 0.15em; }
+  .english {
+    margin-top: 6px;
+    font-size: clamp(0.95rem, 4.5cqw, 1.25rem);
+    color: var(--secondary-text-color);
+  }
+  .example {
+    margin-top: 10px;
+    font-size: 0.9rem;
+    font-style: italic;
+    color: var(--primary-text-color);
+    opacity: 0.85;
+  }
+  .example-en { margin-top: 2px; font-size: 0.8rem; color: var(--secondary-text-color); }
+  .empty { font-size: 0.95rem; color: var(--secondary-text-color); line-height: 1.4; }
+  .empty strong { display: block; color: var(--primary-text-color); margin-bottom: 4px; }
+  .fade { animation: fade 0.35s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: var(--primary-color);
+    transform: scaleX(0);
+    transform-origin: left;
+    opacity: 0;
+  }
+  ha-card.holding .progress {
+    opacity: 1;
+    transform: scaleX(1);
+    transition: transform ${HOLD_MS}ms linear;
+  }
+`;
+
+class PalabraDelDiaCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._timer = null;
+    this._start = null;
+    this._lastKey = null;
+  }
+
+  static getConfigElement() {
+    return document.createElement("palabra-del-dia-card-editor");
+  }
+
+  static getStubConfig(hass) {
+    return { entity: findPalabraEntity(hass) || "", ...DEFAULTS };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { ...DEFAULTS, ...config };
+    this._lastKey = null;
+    this._build();
+    this._update();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    const id = this._config?.entity;
+    if (!old || !id || old.states[id] !== hass.states[id]) this._update();
+  }
+
+  getCardSize() {
+    return this._config?.show_example ? 4 : 3;
+  }
+
+  getGridOptions() {
+    return {
+      columns: 6,
+      rows: this._config?.show_example ? 4 : 3,
+      min_columns: 3,
+      min_rows: 2,
+    };
+  }
+
+  _build() {
+    if (this._card) return;
+    this.shadowRoot.innerHTML = `
+      <style>${STYLES}</style>
+      <ha-card tabindex="0" role="button" aria-label="Spanish word of the day. Long press for the next word.">
+        <div class="wrap">
+          <div class="header"></div>
+          <div class="body"></div>
+        </div>
+        <div class="progress"></div>
+      </ha-card>`;
+    injectFontFaces();
+    this._card = this.shadowRoot.querySelector("ha-card");
+    this._wrap = this.shadowRoot.querySelector(".wrap");
+    this._header = this.shadowRoot.querySelector(".header");
+    this._body = this.shadowRoot.querySelector(".body");
+
+    const c = this._card;
+    c.addEventListener("pointerdown", (e) => this._onDown(e));
+    c.addEventListener("pointermove", (e) => this._onMove(e));
+    c.addEventListener("pointerup", () => this._onUp());
+    c.addEventListener("pointercancel", () => this._cancel(true));
+    c.addEventListener("pointerleave", () => this._cancel(true));
+    c.addEventListener("contextmenu", (e) => e.preventDefault());
+    c.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        this._tap();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        this._next();
+      }
+    });
+  }
+
+  _update() {
+    if (!this._card || !this._config) return;
+    const cfg = this._config;
+    const st = cfg.entity && this._hass ? this._hass.states[cfg.entity] : undefined;
+    const a = st?.attributes || {};
+
+    this._wrap.style.fontFamily = resolveFont(cfg.font);
+    this._header.style.display = cfg.show_title ? "" : "none";
+    this._header.innerHTML = `<span>Palabra del día</span>${
+      MODE_BADGES[a.mode] ? `<span class="badge">${esc(MODE_BADGES[a.mode])}</span>` : ""
+    }`;
+
+    if (!cfg.entity) {
+      this._body.innerHTML = `<div class="empty"><strong>Palabra del Día</strong>Choose a Palabra del Día entity in the card settings.</div>`;
+      return;
+    }
+    if (!this._hass) return;
+    if (!st) {
+      this._body.innerHTML = `<div class="empty"><strong>Entity not found</strong>${esc(cfg.entity)}</div>`;
+      return;
+    }
+    if (!a.spanish || st.state === "unavailable" || st.state === "unknown") {
+      const hint =
+        a.mode === "custom"
+          ? "Add custom words in Settings &gt; Devices &amp; services &gt; Palabra del Día &gt; Configure."
+          : "Waiting for Home Assistant...";
+      this._body.innerHTML = `<div class="empty"><strong>No hay palabras</strong>${hint}</div>`;
+      this._lastKey = null;
+      return;
+    }
+
+    const key = [st.state, a.date, a.word_number, a.english].join("|");
+    const changed = this._lastKey !== null && this._lastKey !== key;
+    this._lastKey = key;
+
+    const article = cfg.show_article && a.article ? `<span class="article">${esc(a.article)}</span> ` : "";
+    const emoji = cfg.show_emoji && a.emoji ? `<span class="emoji">${esc(a.emoji)}</span>` : "";
+    const visible = `${cfg.show_article && a.article ? a.article + " " : ""}${a.spanish}`;
+    const long = visible.length > 14 ? " long" : "";
+    let html = `<div class="word${long}" lang="es">${emoji}${article}${esc(a.spanish)}</div>`;
+    html += `<div class="english" lang="en">${esc(a.english)}</div>`;
+    if (cfg.show_example && a.example) {
+      html += `<div class="example" lang="es">${esc(a.example)}</div>`;
+      if (a.example_english) html += `<div class="example-en" lang="en">${esc(a.example_english)}</div>`;
+    }
+    this._body.innerHTML = `<div class="${changed ? "fade" : ""}">${html}</div>`;
+  }
+
+  /* ----- interaction ----- */
+
+  _onDown(e) {
+    if (e.button !== 0) return;
+    this._start = { x: e.clientX, y: e.clientY };
+    this._card.classList.add("holding");
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => {
+      this._timer = null;
+      this._start = null;
+      this._card.classList.remove("holding");
+      this._next();
+    }, HOLD_MS);
+  }
+
+  _onMove(e) {
+    if (!this._start) return;
+    if (Math.hypot(e.clientX - this._start.x, e.clientY - this._start.y) > MOVE_TOLERANCE) {
+      this._cancel(true);
+    }
+  }
+
+  _onUp() {
+    const wasTap = this._timer !== null && this._start !== null;
+    this._cancel(true);
+    if (wasTap) this._tap();
+  }
+
+  _cancel(forgetStart) {
+    clearTimeout(this._timer);
+    this._timer = null;
+    if (forgetStart) this._start = null;
+    this._card?.classList.remove("holding");
+  }
+
+  _tap() {
+    if (!this._config?.entity) return;
+    this.dispatchEvent(
+      new CustomEvent("hass-more-info", {
+        detail: { entityId: this._config.entity },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  async _next() {
+    if (!this._hass || !this._config?.entity) return;
+    window.dispatchEvent(new CustomEvent("haptic", { detail: "success" }));
+    try {
+      await this._hass.callService(DOMAIN, "next_word", { entity_id: this._config.entity });
+    } catch (err) {
+      this.dispatchEvent(
+        new CustomEvent("hass-notification", {
+          detail: { message: `Could not change the word: ${err?.message || err}` },
+          bubbles: true,
+          composed: true,
+        })
+      );
+    }
+  }
+}
+
+/* ----- visual editor ----- */
+
+const EDITOR_SCHEMA = [
+  {
+    name: "entity",
+    required: true,
+    selector: { entity: { filter: { integration: DOMAIN, domain: "sensor" } } },
+  },
+  {
+    name: "font",
+    selector: {
+      select: {
+        mode: "dropdown",
+        custom_value: true,
+        options: Object.entries(FONTS).map(([value, f]) => ({ value, label: f.label })),
+      },
+    },
+  },
+  {
+    type: "grid",
+    name: "",
+    schema: [
+      { name: "show_title", selector: { boolean: {} } },
+      { name: "show_article", selector: { boolean: {} } },
+      { name: "show_example", selector: { boolean: {} } },
+      { name: "show_emoji", selector: { boolean: {} } },
+    ],
+  },
+];
+
+const EDITOR_LABELS = {
+  entity: "Word feed (Adults, Kids or Custom)",
+  font: "Font",
+  show_title: "Show title",
+  show_article: "Show el / la",
+  show_example: "Show example sentence",
+  show_emoji: "Show emoji",
+};
+
+class PalabraDelDiaCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { ...DEFAULTS, ...config };
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._form) this._form.hass = hass;
+  }
+
+  async connectedCallback() {
+    // Make sure HA's form elements are loaded before first use.
+    if (!customElements.get("ha-form") && window.loadCardHelpers) {
+      try {
+        const helpers = await window.loadCardHelpers();
+        const tile = await helpers.createCardElement({ type: "tile", entity: "sun.sun" });
+        await tile.constructor.getConfigElement?.();
+      } catch (_e) {
+        /* the YAML editor still works */
+      }
+    }
+    this._render();
+  }
+
+  _render() {
+    if (!this._config) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (s) => EDITOR_LABELS[s.name] ?? s.name;
+      this._form.computeHelper = (s) =>
+        ({
+          entity: "Long press the tile for the next word. Words change at midnight.",
+          font: "Pick a font, or type the name of any font installed on your devices.",
+        })[s.name];
+      this._form.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        this._config = { ...ev.detail.value };
+        this.dispatchEvent(
+          new CustomEvent("config-changed", {
+            detail: { config: this._config },
+            bubbles: true,
+            composed: true,
+          })
+        );
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = EDITOR_SCHEMA;
+    this._form.data = this._config;
+  }
+}
+
+if (!customElements.get("palabra-del-dia-card")) {
+  customElements.define("palabra-del-dia-card", PalabraDelDiaCard);
+}
+if (!customElements.get("palabra-del-dia-card-editor")) {
+  customElements.define("palabra-del-dia-card-editor", PalabraDelDiaCardEditor);
+}
+
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === "palabra-del-dia-card")) {
+  window.customCards.push({
+    type: "palabra-del-dia-card",
+    name: "Palabra del Día",
+    description: "Spanish word of the day with English translation. Long press for the next word.",
+    preview: true,
+    documentationURL: "https://github.com/dongasaurus/palabradeldia",
+  });
+}
+
+console.info(`%c PALABRA-DEL-DIA-CARD %c ${CARD_VERSION} `, "background:#c60b1e;color:#fff", "background:#ffc400;color:#000");

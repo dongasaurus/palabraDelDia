@@ -1,0 +1,70 @@
+next_word:
+  target:
+    entity:
+      integration: palabra_del_dia
+      domain: sensor
+
+previous_word:
+  target:
+    entity:
+      integration: palabra_del_dia
+      domain: sensor
+
+add_word:
+  fields:
+    word_list:
+      required: true
+      default: adult
+      selector:
+        select:
+          options:
+            - adult
+            - kids
+          translation_key: word_list
+    spanish:
+      required: true
+      example: la playa
+      selector:
+        text:
+    english:
+      required: true
+      example: beach
+      selector:
+        text:
+    article:
+      default: none
+      selector:
+        select:
+          options:
+            - none
+            - el
+            - la
+            - los
+            - las
+          translation_key: article
+    example:
+      selector:
+        text:
+    example_english:
+      selector:
+        text:
+    emoji:
+      selector:
+        text:
+
+remove_word:
+  fields:
+    word_list:
+      required: true
+      default: adult
+      selector:
+        select:
+          options:
+            - adult
+            - kids
+          translation_key: word_list
+    spanish:
+      required: true
+      example: playa
+      selector:
+        text:
