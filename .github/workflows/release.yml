@@ -1,0 +1,67 @@
+# Publishes a GitHub release (which HACS shows as the version) whenever the
+# version in manifest.json changes on main. Tests must pass first.
+#
+# To release: bump the version in manifest.json, const.py and the card JS,
+# then merge to main.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - custom_components/palabra_del_dia/manifest.json
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          version=$(jq -r .version custom_components/palabra_del_dia/manifest.json)
+          echo "Version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check for an existing release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG is already released, nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.existing.outputs.exists == 'false'
+        with:
+          python-version: "3.13"
+
+      - name: Run tests
+        if: steps.existing.outputs.exists == 'false'
+        run: |
+          pip install -r requirements_test.txt
+          pytest -q
+
+      - name: Publish release
+        if: steps.existing.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
