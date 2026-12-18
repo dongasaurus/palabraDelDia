@@ -17,6 +17,7 @@ const DEFAULTS = {
   font_size: 100,
   bold: true,
   show_title: true,
+  show_badge: true,
   show_article: true,
   show_example: true,
   show_emoji: true,
@@ -115,6 +116,13 @@ const textScale = (value) => {
   return Math.min(SIZE_MAX, Math.max(SIZE_MIN, pct)) / 100;
 };
 
+/** Fill in defaults. Before 1.2.0, show_title: false also hid the badge. */
+const normalizeConfig = (config) => {
+  const cfg = { ...DEFAULTS, ...config };
+  if (config.show_title === false && !("show_badge" in config)) cfg.show_badge = false;
+  return cfg;
+};
+
 const MODE_BADGES = {
   adult: "Adultos",
   kids: "Niños",
@@ -176,6 +184,7 @@ const STYLES = `
     color: var(--secondary-text-color);
   }
   .badge {
+    margin-left: auto;
     padding: 2px 8px;
     border-radius: 999px;
     font-size: 11px;
@@ -259,7 +268,7 @@ class PalabraDelDiaCard extends HTMLElement {
 
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
-    this._config = { ...DEFAULTS, ...config };
+    this._config = normalizeConfig(config);
     this._lastKey = null;
     this._build();
     this._update();
@@ -334,10 +343,11 @@ class PalabraDelDiaCard extends HTMLElement {
 
     this._wrap.style.fontFamily = resolveFont(cfg.font);
     this._wrap.style.setProperty("--pdd-scale", String(textScale(cfg.font_size)));
-    this._header.style.display = cfg.show_title ? "" : "none";
-    this._header.innerHTML = `<span>Palabra del día</span>${
-      MODE_BADGES[a.mode] ? `<span class="badge">${esc(MODE_BADGES[a.mode])}</span>` : ""
-    }`;
+    const title = cfg.show_title ? `<span class="title">Palabra del día</span>` : "";
+    const badge =
+      cfg.show_badge && MODE_BADGES[a.mode] ? `<span class="badge">${esc(MODE_BADGES[a.mode])}</span>` : "";
+    this._header.style.display = title || badge ? "" : "none";
+    this._header.innerHTML = title + badge;
 
     if (!cfg.entity) {
       this._body.innerHTML = `<div class="empty"><strong>Palabra del Día</strong>Choose a Palabra del Día entity in the card settings.</div>`;
@@ -469,6 +479,7 @@ const EDITOR_SCHEMA = [
     schema: [
       { name: "bold", selector: { boolean: {} } },
       { name: "show_title", selector: { boolean: {} } },
+      { name: "show_badge", selector: { boolean: {} } },
       { name: "show_article", selector: { boolean: {} } },
       { name: "show_example", selector: { boolean: {} } },
       { name: "show_emoji", selector: { boolean: {} } },
@@ -481,7 +492,8 @@ const EDITOR_LABELS = {
   font: "Font",
   font_size: "Text size",
   bold: "Bold word",
-  show_title: "Show title",
+  show_title: "Show 'Palabra del día' title",
+  show_badge: "Show list badge (Adultos, Niños)",
   show_article: "Show el / la",
   show_example: "Show example sentence",
   show_emoji: "Show emoji",
@@ -489,7 +501,7 @@ const EDITOR_LABELS = {
 
 class PalabraDelDiaCardEditor extends HTMLElement {
   setConfig(config) {
-    this._config = { ...DEFAULTS, ...config };
+    this._config = normalizeConfig(config);
     this._render();
   }
 

@@ -9,7 +9,7 @@ A Spanish word of the day for Home Assistant. Big Spanish word, smaller English 
 - Run as many tiles as you like, e.g. one Adults and one Kids side by side
 - **Long press** the tile for the next word. **Tap** for details
 - New word automatically every night at midnight, no repeats until every word has been shown
-- Optional extras, switched on or off per tile: example sentence, el / la, emoji
+- Optional extras, switched on or off per tile: example sentence, el / la, emoji, title, list badge
 - Pick a font, text size and bold on or off per tile
 
 ## Install
@@ -46,7 +46,8 @@ entity: sensor.palabra_del_dia_kids
 font: andika          # see Fonts below
 font_size: 100        # text size in %, 70 to 200
 bold: true            # bold Spanish word
-show_title: true      # "Palabra del día" header and list badge
+show_title: true      # "Palabra del día" title, top left
+show_badge: true      # Adultos / Niños / Mis palabras badge, top right
 show_article: true    # el / la before nouns
 show_example: true    # example sentence + translation
 show_emoji: true      # emoji (Kids words and any custom words with one)
