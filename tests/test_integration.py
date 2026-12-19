@@ -325,6 +325,17 @@ async def test_card_is_registered(hass: HomeAssistant) -> None:
     assert any("palabra-del-dia-card.js?v=" in u for u in hass.data[DATA_EXTRA_MODULE_URL].urls)
 
 
+def test_brand_icons() -> None:
+    """The integration ships its own square PNG icon (Home Assistant 2026.3+)."""
+    import struct  # noqa: PLC0415
+
+    brand = ROOT / "custom_components" / "palabra_del_dia" / "brand"
+    for name, size in (("icon.png", 256), ("icon@2x.png", 512)):
+        head = (brand / name).read_bytes()[:24]
+        assert head[:8] == b"\x89PNG\r\n\x1a\n", name
+        assert struct.unpack(">II", head[16:24]) == (size, size), name
+
+
 def test_bundled_fonts_exist_with_licences() -> None:
     """Every font file the card references is shipped, with its OFL licence."""
     import re  # noqa: PLC0415
