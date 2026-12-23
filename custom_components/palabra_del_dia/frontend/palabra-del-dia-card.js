@@ -13,6 +13,7 @@ const SIZE_MIN = 70;
 const SIZE_MAX = 200;
 
 const DEFAULTS = {
+  design: "default",
   font: "default",
   font_size: 100,
   bold: true,
@@ -73,7 +74,47 @@ const FONTS = {
     label: "System monospace",
     stack: 'ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace',
   },
+  // The Subtle Cyberpunk font. Not offered in the font list: the design uses it.
+  chakra_petch: {
+    label: "Chakra Petch",
+    family: "Chakra Petch",
+    files: [["chakra_petch-500.woff2", "500"], ["chakra_petch-700.woff2", "700"]],
+    fallback: '"Segoe UI", sans-serif',
+    hidden: true,
+  },
 };
+
+/*
+ * Card designs. "default" follows the Home Assistant theme. Every colour,
+ * size and the font of "Subtle Cyberpunk" lives in CYBERPUNK below; the
+ * styles only read these values as CSS variables.
+ */
+const DESIGNS = {
+  default: "Default",
+  cyberpunk: "Subtle Cyberpunk",
+};
+
+const CYBERPUNK = {
+  font: "chakra_petch",
+  // Corner cut: large tiles, small tiles, buttons and inputs.
+  cut: { large: 14, small: 11, control: 8 },
+  smallTile: 300, // tiles narrower than this (px) use the small cut
+  dark: {
+    bg: "#111111", tile: "#1c1c1c", edge: "#333333", text: "#e1e1e1", muted: "#9b9b9b",
+    cyan: "#00d9ff", pink: "#ff4fd8", orange: "#ffa600", blue: "#2196f3", green: "#28d411", red: "#ff2a4d",
+  },
+  // Accents darkened to at least 3:1 contrast on the white tile.
+  light: {
+    bg: "#fafafa", tile: "#ffffff", edge: "#e0e0e0", text: "#212121", muted: "#727272",
+    cyan: "#00a3bf", pink: "#f74dd2", orange: "#cc8500", blue: "#2196f3", green: "#20ac0e", red: "#ff2a4d",
+  },
+  accent: "cyan",
+};
+
+const cyberpunkVars = (palette) =>
+  Object.entries(palette)
+    .map(([name, value]) => `--cp-${name}: ${value};`)
+    .join(" ") + ` --cp-accent: var(--cp-${CYBERPUNK.accent});`;
 
 const fontFamilyName = (font) => `Palabra ${font.family}`;
 
@@ -98,8 +139,9 @@ const injectFontFaces = () => {
 };
 
 /** CSS font-family for a config value: a FONTS key or a font name. */
-const resolveFont = (value) => {
-  const key = String(value ?? "").trim();
+const resolveFont = (value, design) => {
+  let key = String(value ?? "").trim();
+  if (design === "cyberpunk" && (key === "" || key === "default")) key = CYBERPUNK.font;
   const font = FONTS[key];
   if (font) {
     if (font.files) return `"${fontFamilyName(font)}", ${font.fallback || "sans-serif"}`;
@@ -247,6 +289,124 @@ const STYLES = `
     transform: scaleX(1);
     transition: transform ${HOLD_MS}ms linear;
   }
+  .edge { display: none; }
+
+  /* ----- Subtle Cyberpunk: values come from CYBERPUNK ----- */
+  :host([data-design="cyberpunk"]) {
+    ${cyberpunkVars(CYBERPUNK.dark)}
+    container: pdd-tile / inline-size;
+  }
+  :host([data-design="cyberpunk"][data-scheme="light"]) {
+    ${cyberpunkVars(CYBERPUNK.light)}
+  }
+  :host([data-design="cyberpunk"]) ha-card {
+    --cp-cut: ${CYBERPUNK.cut.large}px;
+    --cp-line: var(--cp-edge);
+    --cp-ring: 1px;
+    --primary-text-color: var(--cp-text);
+    --secondary-text-color: var(--cp-muted);
+    --primary-color: var(--cp-accent);
+    color: var(--cp-text);
+    background: var(--cp-tile);
+    border: 1px solid var(--cp-line);
+    border-radius: 0;
+    box-shadow: none;
+    transition: none;
+    clip-path: polygon(0 0, calc(100% - var(--cp-cut)) 0, 100% var(--cp-cut), 100% 100%,
+      var(--cp-cut) 100%, 0 calc(100% - var(--cp-cut)));
+  }
+  @container pdd-tile (max-width: ${CYBERPUNK.smallTile - 1}px) {
+    :host([data-design="cyberpunk"]) ha-card { --cp-cut: ${CYBERPUNK.cut.small}px; }
+  }
+  :host([data-design="cyberpunk"]) ha-card.holding { transform: none; }
+  /* Focus ring drawn inside the edge, so the corner cuts don't hide it. */
+  :host([data-design="cyberpunk"]) ha-card:focus-visible {
+    --cp-line: var(--cp-accent);
+    --cp-ring: 2px;
+    box-shadow: inset 0 0 0 1px var(--cp-accent);
+  }
+  /* The 1px border along the two angled cuts. */
+  :host([data-design="cyberpunk"]) .edge {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    --d: calc(100% - (var(--cp-cut) - 2px) * 0.7071 - var(--cp-ring));
+    background:
+      linear-gradient(45deg, transparent var(--d), var(--cp-line) var(--d)),
+      linear-gradient(225deg, transparent var(--d), var(--cp-line) var(--d));
+  }
+  :host([data-design="cyberpunk"]) .wrap { padding: 12px 16px; }
+  :host([data-design="cyberpunk"]) .header {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--cp-muted);
+  }
+  :host([data-design="cyberpunk"]) .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    font-size: 13px;
+    color: var(--cp-muted);
+  }
+  /* The tile's one accent: a single lit segment. */
+  :host([data-design="cyberpunk"]) .badge::before {
+    content: "";
+    width: 14px;
+    height: 4px;
+    background: var(--cp-accent);
+    transform: skewX(-35deg);
+  }
+  :host([data-design="cyberpunk"]) .body > div { align-self: stretch; }
+  :host([data-design="cyberpunk"]) .word {
+    font-size: calc(clamp(26px, 10cqw, 34px) * var(--pdd-scale, 1));
+    line-height: 1.15;
+  }
+  :host([data-design="cyberpunk"]) .word.long {
+    font-size: calc(clamp(22px, 7.5cqw, 28px) * var(--pdd-scale, 1));
+  }
+  :host([data-design="cyberpunk"]) .word.regular,
+  :host([data-design="cyberpunk"]) .article { font-weight: 500; }
+  :host([data-design="cyberpunk"]) .article { color: var(--cp-muted); }
+  :host([data-design="cyberpunk"]) .english {
+    margin-top: 4px;
+    font-size: calc(clamp(16px, 5cqw, 18px) * var(--pdd-scale, 1));
+    font-weight: 500;
+    color: var(--cp-muted);
+  }
+  :host([data-design="cyberpunk"]) .example {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--cp-edge);
+    font-size: calc(14px * var(--pdd-scale, 1));
+    font-style: normal;
+    font-weight: 500;
+    opacity: 1;
+    color: var(--cp-text);
+  }
+  :host([data-design="cyberpunk"]) .example-en {
+    font-size: calc(13px * var(--pdd-scale, 1));
+    font-weight: 500;
+    color: var(--cp-muted);
+  }
+  :host([data-design="cyberpunk"]) .empty { font-size: calc(14px * var(--pdd-scale, 1)); font-weight: 500; }
+  :host([data-design="cyberpunk"]) .empty strong { font-size: calc(18px * var(--pdd-scale, 1)); font-weight: 700; }
+  :host([data-design="cyberpunk"]) .progress {
+    left: var(--cp-cut);
+    right: 1px;
+    bottom: 1px;
+    height: 3px;
+    background: var(--cp-accent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :host([data-design="cyberpunk"]) .fade { animation: none; }
+    :host([data-design="cyberpunk"]) ha-card.holding .progress { transition: none; }
+  }
 `;
 
 class PalabraDelDiaCard extends HTMLElement {
@@ -277,6 +437,8 @@ class PalabraDelDiaCard extends HTMLElement {
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
+    const scheme = hass?.themes?.darkMode ? "dark" : "light";
+    if (this.dataset.scheme !== scheme) this.dataset.scheme = scheme;
     const id = this._config?.entity;
     if (!old || !id || old.states[id] !== hass.states[id]) this._update();
   }
@@ -310,6 +472,7 @@ class PalabraDelDiaCard extends HTMLElement {
           <div class="body"></div>
         </div>
         <div class="progress"></div>
+        <div class="edge"></div>
       </ha-card>`;
     injectFontFaces();
     this._card = this.shadowRoot.querySelector("ha-card");
@@ -341,7 +504,9 @@ class PalabraDelDiaCard extends HTMLElement {
     const st = cfg.entity && this._hass ? this._hass.states[cfg.entity] : undefined;
     const a = st?.attributes || {};
 
-    this._wrap.style.fontFamily = resolveFont(cfg.font);
+    const design = DESIGNS[cfg.design] ? cfg.design : "default";
+    if (this.dataset.design !== design) this.dataset.design = design;
+    this._wrap.style.fontFamily = resolveFont(cfg.font, design);
     this._wrap.style.setProperty("--pdd-scale", String(textScale(cfg.font_size)));
     const title = cfg.show_title ? `<span class="title">Palabra del día</span>` : "";
     const badge =
@@ -458,12 +623,23 @@ const EDITOR_SCHEMA = [
     selector: { entity: { filter: { integration: DOMAIN, domain: "sensor" } } },
   },
   {
+    name: "design",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: Object.entries(DESIGNS).map(([value, label]) => ({ value, label })),
+      },
+    },
+  },
+  {
     name: "font",
     selector: {
       select: {
         mode: "dropdown",
         custom_value: true,
-        options: Object.entries(FONTS).map(([value, f]) => ({ value, label: f.label })),
+        options: Object.entries(FONTS)
+          .filter(([, f]) => !f.hidden)
+          .map(([value, f]) => ({ value, label: f.label })),
       },
     },
   },
@@ -489,6 +665,7 @@ const EDITOR_SCHEMA = [
 
 const EDITOR_LABELS = {
   entity: "Word feed (Adults, Kids or Custom)",
+  design: "Tile theme",
   font: "Font",
   font_size: "Text size",
   bold: "Bold word",
@@ -532,6 +709,7 @@ class PalabraDelDiaCardEditor extends HTMLElement {
       this._form.computeHelper = (s) =>
         ({
           entity: "Long press the tile for the next word. Words change at midnight.",
+          design: "Subtle Cyberpunk: angled tiles with small neon accents. Follows light and dark mode.",
           font: "Pick a font, or type the name of any font installed on your devices.",
           font_size: "100% is the normal size. Resize the tile if big text gets cut off.",
         })[s.name];
