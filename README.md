@@ -11,6 +11,7 @@ A Spanish word of the day for Home Assistant. Big Spanish word, smaller English 
 - New word automatically every night at midnight, no repeats until every word has been shown
 - Optional extras, switched on or off per tile: example sentence, el / la, emoji, title, list badge
 - Pick a font, text size and bold on or off per tile
+- Optional **Subtle Cyberpunk** tile theme: angled corners, quiet dark tiles, one small neon accent
 
 ## Install
 
@@ -43,6 +44,7 @@ YAML version:
 ```yaml
 type: custom:palabra-del-dia-card
 entity: sensor.palabra_del_dia_kids
+design: default       # or cyberpunk, see Tile theme below
 font: andika          # see Fonts below
 font_size: 100        # text size in %, 70 to 200
 bold: true            # bold Spanish word
@@ -52,6 +54,17 @@ show_article: true    # el / la before nouns
 show_example: true    # example sentence + translation
 show_emoji: true      # emoji (Kids words and any custom words with one)
 ```
+
+## Tile theme
+
+Pick **Tile theme** in the card settings (`design:` in YAML).
+
+| `design:` | Look |
+| --- | --- |
+| `default` | Follows your Home Assistant theme |
+| `cyberpunk` | **Subtle Cyberpunk**: quiet tiles with two corners cut at 45 degrees, the Chakra Petch font and one small cyan accent |
+
+Subtle Cyberpunk switches between dark and light with Home Assistant's dark mode. Its font is bundled, so nothing loads from the internet. If you pick a font as well, your font is used.
 
 ## Fonts
 

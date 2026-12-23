@@ -4,7 +4,7 @@
  * Tap: details. Long press: next word.
  */
 
-const CARD_VERSION = "1.3.2";
+const CARD_VERSION = "1.4.0";
 const DOMAIN = "palabra_del_dia";
 const HOLD_MS = 500;
 const MOVE_TOLERANCE = 10;
@@ -362,10 +362,13 @@ const STYLES = `
     background: var(--cp-accent);
     transform: skewX(-35deg);
   }
+  /* No word to show: the accent goes idle. */
+  :host([data-design="cyberpunk"]) ha-card.idle .badge::before { opacity: 0.45; }
   :host([data-design="cyberpunk"]) .body > div { align-self: stretch; }
   :host([data-design="cyberpunk"]) .word {
     font-size: calc(clamp(26px, 10cqw, 34px) * var(--pdd-scale, 1));
     line-height: 1.15;
+    hyphens: auto;
   }
   :host([data-design="cyberpunk"]) .word.long {
     font-size: calc(clamp(22px, 7.5cqw, 28px) * var(--pdd-scale, 1));
@@ -513,6 +516,7 @@ class PalabraDelDiaCard extends HTMLElement {
       cfg.show_badge && MODE_BADGES[a.mode] ? `<span class="badge">${esc(MODE_BADGES[a.mode])}</span>` : "";
     this._header.style.display = title || badge ? "" : "none";
     this._header.innerHTML = title + badge;
+    this._card.classList.add("idle");
 
     if (!cfg.entity) {
       this._body.innerHTML = `<div class="empty"><strong>Palabra del Día</strong>Choose a Palabra del Día entity in the card settings.</div>`;
@@ -533,6 +537,7 @@ class PalabraDelDiaCard extends HTMLElement {
       return;
     }
 
+    this._card.classList.remove("idle");
     const key = [st.state, a.date, a.word_number, a.english].join("|");
     const changed = this._lastKey !== null && this._lastKey !== key;
     this._lastKey = key;

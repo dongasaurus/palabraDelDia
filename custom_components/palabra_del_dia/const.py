@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "palabra_del_dia"
-VERSION = "1.3.2"
+VERSION = "1.4.0"
 
 CONF_NAME = "name"
 CONF_MODE = "mode"

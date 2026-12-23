@@ -336,6 +336,39 @@ def test_brand_icons() -> None:
         assert struct.unpack(">II", head[16:24]) == (size, size), name
 
 
+def test_cyberpunk_tokens_contrast() -> None:
+    """Subtle Cyberpunk text is readable and accents reach 3:1, in dark and light."""
+    import re  # noqa: PLC0415
+
+    card = (ROOT / "custom_components" / "palabra_del_dia" / "frontend" / "palabra-del-dia-card.js").read_text(
+        encoding="utf-8"
+    )
+    block = card[card.index("const CYBERPUNK = {") :]
+    block = block[: block.index("\n};")]
+
+    def luminance(hex_colour: str) -> float:
+        channels = [int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    def contrast(a: str, b: str) -> float:
+        hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+
+    for scheme in ("dark", "light"):
+        body = re.search(rf"{scheme}: \{{([^}}]*)\}}", block).group(1)
+        palette = dict(re.findall(r"(\w+): \"(#[0-9a-fA-F]{6})\"", body))
+        tile = palette["tile"]
+        for name in ("text", "muted"):
+            assert contrast(palette[name], tile) >= 4.5, (scheme, name)
+        for name in ("cyan", "pink", "orange", "blue", "green", "red"):
+            assert contrast(palette[name], tile) >= 3, (scheme, name)
+    # Fonts are served by the integration, never from the internet.
+    assert "googleapis" not in card
+    assert "gstatic" not in card
+    assert 'FONT_BASE = "/palabra_del_dia_static/fonts/"' in card
+
+
 def test_bundled_fonts_exist_with_licences() -> None:
     """Every font file the card references is shipped, with its OFL licence."""
     import re  # noqa: PLC0415
