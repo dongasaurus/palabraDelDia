@@ -4,15 +4,18 @@
  * Tap: details. Long press: next word.
  */
 
-const CARD_VERSION = "1.3.2";
+const CARD_VERSION = "1.4.0";
 const DOMAIN = "palabra_del_dia";
 const HOLD_MS = 500;
 const MOVE_TOLERANCE = 10;
 const FONT_BASE = "/palabra_del_dia_static/fonts/";
 const SIZE_MIN = 70;
 const SIZE_MAX = 200;
+const WORD_FLOOR = 1.2; // the word always stays this much bigger than the English line
+const ENGLISH_MIN = 13; // px: the English line can shrink to this to make room
 
 const DEFAULTS = {
+  design: "default",
   font: "default",
   font_size: 100,
   bold: true,
@@ -73,7 +76,47 @@ const FONTS = {
     label: "System monospace",
     stack: 'ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace',
   },
+  // The Subtle Cyberpunk font. Not offered in the font list: the design uses it.
+  chakra_petch: {
+    label: "Chakra Petch",
+    family: "Chakra Petch",
+    files: [["chakra_petch-500.woff2", "500"], ["chakra_petch-700.woff2", "700"]],
+    fallback: '"Segoe UI", sans-serif',
+    hidden: true,
+  },
 };
+
+/*
+ * Card designs. "default" follows the Home Assistant theme. Every colour,
+ * size and the font of "Subtle Cyberpunk" lives in CYBERPUNK below; the
+ * styles only read these values as CSS variables.
+ */
+const DESIGNS = {
+  default: "Default",
+  cyberpunk: "Subtle Cyberpunk",
+};
+
+const CYBERPUNK = {
+  font: "chakra_petch",
+  // Corner cut: large tiles, small tiles, buttons and inputs.
+  cut: { large: 14, small: 11, control: 8 },
+  smallTile: 300, // tiles narrower than this (px) use the small cut
+  dark: {
+    bg: "#111111", tile: "#1c1c1c", edge: "#333333", text: "#e1e1e1", muted: "#9b9b9b",
+    cyan: "#00d9ff", pink: "#ff4fd8", orange: "#ffa600", blue: "#2196f3", green: "#28d411", red: "#ff2a4d",
+  },
+  // Accents darkened to at least 3:1 contrast on the white tile.
+  light: {
+    bg: "#fafafa", tile: "#ffffff", edge: "#e0e0e0", text: "#212121", muted: "#727272",
+    cyan: "#00a3bf", pink: "#f74dd2", orange: "#cc8500", blue: "#2196f3", green: "#20ac0e", red: "#ff2a4d",
+  },
+  accent: "cyan",
+};
+
+const cyberpunkVars = (palette) =>
+  Object.entries(palette)
+    .map(([name, value]) => `--cp-${name}: ${value};`)
+    .join(" ") + ` --cp-accent: var(--cp-${CYBERPUNK.accent});`;
 
 const fontFamilyName = (font) => `Palabra ${font.family}`;
 
@@ -98,8 +141,9 @@ const injectFontFaces = () => {
 };
 
 /** CSS font-family for a config value: a FONTS key or a font name. */
-const resolveFont = (value) => {
-  const key = String(value ?? "").trim();
+const resolveFont = (value, design) => {
+  let key = String(value ?? "").trim();
+  if (design === "cyberpunk" && (key === "" || key === "default")) key = CYBERPUNK.font;
   const font = FONTS[key];
   if (font) {
     if (font.files) return `"${fontFamilyName(font)}", ${font.fallback || "sans-serif"}`;
@@ -212,6 +256,9 @@ const STYLES = `
   }
   .word.long { font-size: calc(clamp(1.4rem, 8cqw, 2.4rem) * var(--pdd-scale, 1)); }
   .word.regular, .word.regular .article { font-weight: 400; }
+  /* While fitting: lay each word out on one line to measure it. */
+  .word.measuring { hyphens: none; overflow-wrap: normal; }
+  .word.measuring .w { white-space: nowrap; }
   .article { font-weight: 500; color: var(--primary-color); }
   .emoji { margin-right: 0.15em; }
   .english {
@@ -247,9 +294,144 @@ const STYLES = `
     transform: scaleX(1);
     transition: transform ${HOLD_MS}ms linear;
   }
+  .edge { display: none; }
+
+  /* ----- Subtle Cyberpunk: values come from CYBERPUNK ----- */
+  :host([data-design="cyberpunk"]) {
+    ${cyberpunkVars(CYBERPUNK.dark)}
+    container: pdd-tile / inline-size;
+  }
+  :host([data-design="cyberpunk"][data-scheme="light"]) {
+    ${cyberpunkVars(CYBERPUNK.light)}
+  }
+  :host([data-design="cyberpunk"]) ha-card {
+    --cp-cut: ${CYBERPUNK.cut.large}px;
+    --cp-line: var(--cp-edge);
+    --cp-ring: 1px;
+    --primary-text-color: var(--cp-text);
+    --secondary-text-color: var(--cp-muted);
+    --primary-color: var(--cp-accent);
+    color: var(--cp-text);
+    background: var(--cp-tile);
+    border: 1px solid var(--cp-line);
+    border-radius: 0;
+    box-shadow: none;
+    transition: none;
+    clip-path: polygon(0 0, calc(100% - var(--cp-cut)) 0, 100% var(--cp-cut), 100% 100%,
+      var(--cp-cut) 100%, 0 calc(100% - var(--cp-cut)));
+  }
+  @container pdd-tile (max-width: ${CYBERPUNK.smallTile - 1}px) {
+    :host([data-design="cyberpunk"]) ha-card { --cp-cut: ${CYBERPUNK.cut.small}px; }
+  }
+  :host([data-design="cyberpunk"]) ha-card.holding { transform: none; }
+  /* Focus ring drawn inside the edge, so the corner cuts don't hide it. */
+  :host([data-design="cyberpunk"]) ha-card:focus-visible {
+    --cp-line: var(--cp-accent);
+    --cp-ring: 2px;
+    box-shadow: inset 0 0 0 1px var(--cp-accent);
+  }
+  /* The 1px border along the two angled cuts. */
+  :host([data-design="cyberpunk"]) .edge {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    --d: calc(100% - (var(--cp-cut) - 2px) * 0.7071 - var(--cp-ring));
+    background:
+      linear-gradient(45deg, transparent var(--d), var(--cp-line) var(--d)),
+      linear-gradient(225deg, transparent var(--d), var(--cp-line) var(--d));
+  }
+  :host([data-design="cyberpunk"]) .wrap { padding: 12px 16px; }
+  :host([data-design="cyberpunk"]) .header {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--cp-muted);
+  }
+  :host([data-design="cyberpunk"]) .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    font-size: 13px;
+    color: var(--cp-muted);
+  }
+  /* The tile's one accent: a single lit segment. */
+  :host([data-design="cyberpunk"]) .badge::before {
+    content: "";
+    width: 14px;
+    height: 4px;
+    background: var(--cp-accent);
+    transform: skewX(-35deg);
+  }
+  /* No word to show: the accent goes idle. */
+  :host([data-design="cyberpunk"]) ha-card.idle .badge::before { opacity: 0.45; }
+  :host([data-design="cyberpunk"]) .body > div { align-self: stretch; }
+  :host([data-design="cyberpunk"]) .word {
+    font-size: calc(clamp(26px, 10cqw, 34px) * var(--pdd-scale, 1));
+    line-height: 1.15;
+  }
+  /* Last resort, only when a word is too long even at the smallest size. */
+  :host([data-design="cyberpunk"]) .word.hyphenate { hyphens: auto; }
+  :host([data-design="cyberpunk"]) .word.long {
+    font-size: calc(clamp(22px, 7.5cqw, 28px) * var(--pdd-scale, 1));
+  }
+  :host([data-design="cyberpunk"]) .word.regular,
+  :host([data-design="cyberpunk"]) .article { font-weight: 500; }
+  :host([data-design="cyberpunk"]) .article { color: var(--cp-muted); }
+  :host([data-design="cyberpunk"]) .english {
+    margin-top: 4px;
+    font-size: calc(clamp(16px, 5cqw, 18px) * var(--pdd-scale, 1));
+    font-weight: 500;
+    color: var(--cp-muted);
+  }
+  :host([data-design="cyberpunk"]) .example {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--cp-edge);
+    font-size: calc(14px * var(--pdd-scale, 1));
+    font-style: normal;
+    font-weight: 500;
+    opacity: 1;
+    color: var(--cp-text);
+  }
+  :host([data-design="cyberpunk"]) .example-en {
+    font-size: calc(13px * var(--pdd-scale, 1));
+    font-weight: 500;
+    color: var(--cp-muted);
+  }
+  :host([data-design="cyberpunk"]) .empty { font-size: calc(14px * var(--pdd-scale, 1)); font-weight: 500; }
+  :host([data-design="cyberpunk"]) .empty strong { font-size: calc(18px * var(--pdd-scale, 1)); font-weight: 700; }
+  :host([data-design="cyberpunk"]) .progress {
+    left: var(--cp-cut);
+    right: 1px;
+    bottom: 1px;
+    height: 3px;
+    background: var(--cp-accent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :host([data-design="cyberpunk"]) .fade { animation: none; }
+    :host([data-design="cyberpunk"]) ha-card.holding .progress { transition: none; }
+  }
 `;
 
+// Cards on screen, refitted once a web font finishes loading (it changes word widths).
+const ON_SCREEN = new Set();
+document.fonts?.addEventListener?.("loadingdone", () => ON_SCREEN.forEach((card) => card._fitWord()));
+
 class PalabraDelDiaCard extends HTMLElement {
+  connectedCallback() {
+    ON_SCREEN.add(this);
+    this._fitWord();
+  }
+
+  disconnectedCallback() {
+    ON_SCREEN.delete(this);
+  }
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -277,6 +459,8 @@ class PalabraDelDiaCard extends HTMLElement {
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
+    const scheme = hass?.themes?.darkMode ? "dark" : "light";
+    if (this.dataset.scheme !== scheme) this.dataset.scheme = scheme;
     const id = this._config?.entity;
     if (!old || !id || old.states[id] !== hass.states[id]) this._update();
   }
@@ -310,8 +494,17 @@ class PalabraDelDiaCard extends HTMLElement {
           <div class="body"></div>
         </div>
         <div class="progress"></div>
+        <div class="edge"></div>
       </ha-card>`;
     injectFontFaces();
+    this._fitWidth = 0;
+    new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (width !== this._fitWidth) {
+        this._fitWidth = width;
+        this._fitWord();
+      }
+    }).observe(this.shadowRoot.querySelector(".wrap"));
     this._card = this.shadowRoot.querySelector("ha-card");
     this._wrap = this.shadowRoot.querySelector(".wrap");
     this._header = this.shadowRoot.querySelector(".header");
@@ -341,13 +534,16 @@ class PalabraDelDiaCard extends HTMLElement {
     const st = cfg.entity && this._hass ? this._hass.states[cfg.entity] : undefined;
     const a = st?.attributes || {};
 
-    this._wrap.style.fontFamily = resolveFont(cfg.font);
+    const design = DESIGNS[cfg.design] ? cfg.design : "default";
+    if (this.dataset.design !== design) this.dataset.design = design;
+    this._wrap.style.fontFamily = resolveFont(cfg.font, design);
     this._wrap.style.setProperty("--pdd-scale", String(textScale(cfg.font_size)));
     const title = cfg.show_title ? `<span class="title">Palabra del día</span>` : "";
     const badge =
       cfg.show_badge && MODE_BADGES[a.mode] ? `<span class="badge">${esc(MODE_BADGES[a.mode])}</span>` : "";
     this._header.style.display = title || badge ? "" : "none";
     this._header.innerHTML = title + badge;
+    this._card.classList.add("idle");
 
     if (!cfg.entity) {
       this._body.innerHTML = `<div class="empty"><strong>Palabra del Día</strong>Choose a Palabra del Día entity in the card settings.</div>`;
@@ -368,6 +564,7 @@ class PalabraDelDiaCard extends HTMLElement {
       return;
     }
 
+    this._card.classList.remove("idle");
     const key = [st.state, a.date, a.word_number, a.english].join("|");
     const changed = this._lastKey !== null && this._lastKey !== key;
     this._lastKey = key;
@@ -377,13 +574,54 @@ class PalabraDelDiaCard extends HTMLElement {
     const visible = `${cfg.show_article && a.article ? a.article + " " : ""}${a.spanish}`;
     const long = visible.length > 14 ? " long" : "";
     const weight = cfg.bold === false ? " regular" : "";
-    let html = `<div class="word${long}${weight}" lang="es">${emoji}${article}${esc(a.spanish)}</div>`;
+    // Each .w is a run that cannot wrap; the emoji sticks to what follows it.
+    const parts = String(a.spanish).split(" ").map(esc);
+    const runs = article ? [`${emoji}${article.trim()}`, ...parts] : [`${emoji}${parts[0]}`, ...parts.slice(1)];
+    const words = runs.map((run) => `<span class="w">${run}</span>`).join(" ");
+    let html = `<div class="word${long}${weight}" lang="es">${words}</div>`;
     html += `<div class="english" lang="en">${esc(a.english)}</div>`;
     if (cfg.show_example && a.example) {
       html += `<div class="example" lang="es">${esc(a.example)}</div>`;
       if (a.example_english) html += `<div class="example-en" lang="en">${esc(a.example_english)}</div>`;
     }
     this._body.innerHTML = `<div class="${changed ? "fade" : ""}">${html}</div>`;
+    this._fitWord();
+  }
+
+  /*
+   * Shrink the Spanish word until its longest word fits on one line, so it is
+   * split only as a last resort (hyphenated in Subtle Cyberpunk). It stays
+   * WORD_FLOOR times bigger than the English line, which can shrink to
+   * ENGLISH_MIN to make room.
+   */
+  _fitWord() {
+    const el = this._body?.querySelector(".word");
+    if (!el) return;
+    const english = this._body.querySelector(".english");
+    el.style.fontSize = "";
+    if (english) english.style.fontSize = "";
+    el.classList.remove("hyphenate");
+    const room = el.clientWidth;
+    if (!room) return;
+    el.classList.add("measuring");
+    let widest = 0;
+    for (const w of el.querySelectorAll(".w")) widest = Math.max(widest, w.getBoundingClientRect().width);
+    el.classList.remove("measuring");
+    if (widest <= room) return;
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    const fit = Math.floor((size * room) / widest) - 0.5;
+    let floor = 0;
+    if (english) {
+      const englishSize = parseFloat(getComputedStyle(english).fontSize);
+      floor = englishSize * WORD_FLOOR;
+      if (fit < floor) {
+        const smaller = Math.max(Math.min(ENGLISH_MIN, englishSize), fit / WORD_FLOOR);
+        english.style.fontSize = `${smaller}px`;
+        floor = smaller * WORD_FLOOR;
+      }
+    }
+    el.style.fontSize = `${Math.max(floor, fit)}px`;
+    if (fit < floor - 0.01) el.classList.add("hyphenate"); // too long even at the smallest size
   }
 
   /* ----- interaction ----- */
@@ -458,12 +696,23 @@ const EDITOR_SCHEMA = [
     selector: { entity: { filter: { integration: DOMAIN, domain: "sensor" } } },
   },
   {
+    name: "design",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: Object.entries(DESIGNS).map(([value, label]) => ({ value, label })),
+      },
+    },
+  },
+  {
     name: "font",
     selector: {
       select: {
         mode: "dropdown",
         custom_value: true,
-        options: Object.entries(FONTS).map(([value, f]) => ({ value, label: f.label })),
+        options: Object.entries(FONTS)
+          .filter(([, f]) => !f.hidden)
+          .map(([value, f]) => ({ value, label: f.label })),
       },
     },
   },
@@ -489,6 +738,7 @@ const EDITOR_SCHEMA = [
 
 const EDITOR_LABELS = {
   entity: "Word feed (Adults, Kids or Custom)",
+  design: "Tile theme",
   font: "Font",
   font_size: "Text size",
   bold: "Bold word",
@@ -532,6 +782,7 @@ class PalabraDelDiaCardEditor extends HTMLElement {
       this._form.computeHelper = (s) =>
         ({
           entity: "Long press the tile for the next word. Words change at midnight.",
+          design: "Subtle Cyberpunk: angled tiles with small neon accents. Follows light and dark mode.",
           font: "Pick a font, or type the name of any font installed on your devices.",
           font_size: "100% is the normal size. Resize the tile if big text gets cut off.",
         })[s.name];
