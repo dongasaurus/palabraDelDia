@@ -88,6 +88,7 @@ Or type the name of any font installed on your devices, e.g. `font: Comic Sans M
 ## Text size and bold
 
 - **Text size**: a slider from 70% to 200% (100% is normal). It scales all the words on the card evenly. If big text gets cut off, make the tile taller.
+- **Long words** shrink to fit the tile instead of splitting across two lines. Only in very narrow tiles (3 or 4 columns wide) can a very long word still be split.
 - **Bold word**: turn the bold Spanish word on or off.
 
 ## Using the tile

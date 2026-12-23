@@ -11,6 +11,8 @@ const MOVE_TOLERANCE = 10;
 const FONT_BASE = "/palabra_del_dia_static/fonts/";
 const SIZE_MIN = 70;
 const SIZE_MAX = 200;
+const WORD_FLOOR = 1.2; // the word always stays this much bigger than the English line
+const ENGLISH_MIN = 13; // px: the English line can shrink to this to make room
 
 const DEFAULTS = {
   design: "default",
@@ -254,6 +256,9 @@ const STYLES = `
   }
   .word.long { font-size: calc(clamp(1.4rem, 8cqw, 2.4rem) * var(--pdd-scale, 1)); }
   .word.regular, .word.regular .article { font-weight: 400; }
+  /* While fitting: lay each word out on one line to measure it. */
+  .word.measuring { hyphens: none; overflow-wrap: normal; }
+  .word.measuring .w { white-space: nowrap; }
   .article { font-weight: 500; color: var(--primary-color); }
   .emoji { margin-right: 0.15em; }
   .english {
@@ -368,8 +373,9 @@ const STYLES = `
   :host([data-design="cyberpunk"]) .word {
     font-size: calc(clamp(26px, 10cqw, 34px) * var(--pdd-scale, 1));
     line-height: 1.15;
-    hyphens: auto;
   }
+  /* Last resort, only when a word is too long even at the smallest size. */
+  :host([data-design="cyberpunk"]) .word.hyphenate { hyphens: auto; }
   :host([data-design="cyberpunk"]) .word.long {
     font-size: calc(clamp(22px, 7.5cqw, 28px) * var(--pdd-scale, 1));
   }
@@ -412,7 +418,20 @@ const STYLES = `
   }
 `;
 
+// Cards on screen, refitted once a web font finishes loading (it changes word widths).
+const ON_SCREEN = new Set();
+document.fonts?.addEventListener?.("loadingdone", () => ON_SCREEN.forEach((card) => card._fitWord()));
+
 class PalabraDelDiaCard extends HTMLElement {
+  connectedCallback() {
+    ON_SCREEN.add(this);
+    this._fitWord();
+  }
+
+  disconnectedCallback() {
+    ON_SCREEN.delete(this);
+  }
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -478,6 +497,14 @@ class PalabraDelDiaCard extends HTMLElement {
         <div class="edge"></div>
       </ha-card>`;
     injectFontFaces();
+    this._fitWidth = 0;
+    new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (width !== this._fitWidth) {
+        this._fitWidth = width;
+        this._fitWord();
+      }
+    }).observe(this.shadowRoot.querySelector(".wrap"));
     this._card = this.shadowRoot.querySelector("ha-card");
     this._wrap = this.shadowRoot.querySelector(".wrap");
     this._header = this.shadowRoot.querySelector(".header");
@@ -547,13 +574,54 @@ class PalabraDelDiaCard extends HTMLElement {
     const visible = `${cfg.show_article && a.article ? a.article + " " : ""}${a.spanish}`;
     const long = visible.length > 14 ? " long" : "";
     const weight = cfg.bold === false ? " regular" : "";
-    let html = `<div class="word${long}${weight}" lang="es">${emoji}${article}${esc(a.spanish)}</div>`;
+    // Each .w is a run that cannot wrap; the emoji sticks to what follows it.
+    const parts = String(a.spanish).split(" ").map(esc);
+    const runs = article ? [`${emoji}${article.trim()}`, ...parts] : [`${emoji}${parts[0]}`, ...parts.slice(1)];
+    const words = runs.map((run) => `<span class="w">${run}</span>`).join(" ");
+    let html = `<div class="word${long}${weight}" lang="es">${words}</div>`;
     html += `<div class="english" lang="en">${esc(a.english)}</div>`;
     if (cfg.show_example && a.example) {
       html += `<div class="example" lang="es">${esc(a.example)}</div>`;
       if (a.example_english) html += `<div class="example-en" lang="en">${esc(a.example_english)}</div>`;
     }
     this._body.innerHTML = `<div class="${changed ? "fade" : ""}">${html}</div>`;
+    this._fitWord();
+  }
+
+  /*
+   * Shrink the Spanish word until its longest word fits on one line, so it is
+   * split only as a last resort (hyphenated in Subtle Cyberpunk). It stays
+   * WORD_FLOOR times bigger than the English line, which can shrink to
+   * ENGLISH_MIN to make room.
+   */
+  _fitWord() {
+    const el = this._body?.querySelector(".word");
+    if (!el) return;
+    const english = this._body.querySelector(".english");
+    el.style.fontSize = "";
+    if (english) english.style.fontSize = "";
+    el.classList.remove("hyphenate");
+    const room = el.clientWidth;
+    if (!room) return;
+    el.classList.add("measuring");
+    let widest = 0;
+    for (const w of el.querySelectorAll(".w")) widest = Math.max(widest, w.getBoundingClientRect().width);
+    el.classList.remove("measuring");
+    if (widest <= room) return;
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    const fit = Math.floor((size * room) / widest) - 0.5;
+    let floor = 0;
+    if (english) {
+      const englishSize = parseFloat(getComputedStyle(english).fontSize);
+      floor = englishSize * WORD_FLOOR;
+      if (fit < floor) {
+        const smaller = Math.max(Math.min(ENGLISH_MIN, englishSize), fit / WORD_FLOOR);
+        english.style.fontSize = `${smaller}px`;
+        floor = smaller * WORD_FLOOR;
+      }
+    }
+    el.style.fontSize = `${Math.max(floor, fit)}px`;
+    if (fit < floor - 0.01) el.classList.add("hyphenate"); // too long even at the smallest size
   }
 
   /* ----- interaction ----- */
